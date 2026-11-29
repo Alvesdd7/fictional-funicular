@@ -24,12 +24,30 @@ jobs:
           channel: stable
       - name: Gerar estrutura Android
         run: flutter create --platforms=android --org br.com.drivepilot .
+      - name: Usar espelho Maven para evitar bloqueio 429
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          for fname in ['android/settings.gradle.kts','android/build.gradle.kts']:
+              p = Path(fname)
+              if p.exists():
+                  src = p.read_text()
+                  src = src.replace('mavenCentral()', mirror + '\n        mavenCentral()')
+                  p.write_text(src)
+          PY
       - name: Integrar servico nativo do Android
         run: python native/setup.py
       - name: Instalar dependencias
         run: flutter pub get
       - name: Gerar APK de teste
-        run: flutter build apk --debug
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --debug && exit 0
+            echo "Falha temporaria na tentativa $attempt; aguardando..."
+            sleep $((attempt * 25))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: DrivePilot-APK
